@@ -6689,5 +6689,113 @@
   }, 400);
 })();
 </script>
+  <script>
+/* ===== KRIBLI LIVE SYNC FIX: Hero Banners, Category Posters, Slogans & Orders ===== */
+(function () {
+  if (window.__kribliLiveFixApplied) return;
+  window.__kribliLiveFixApplied = true;
+
+  const note = (t) => { const c = document.getElementById('krbSyncText'); if (c) c.textContent = t; };
+
+  // 1. Hero Banners + Category Posters + Promo Strip ko Supabase (site_settings) mein publish karo
+  async function publishCmsToSupabase() {
+    const sb = window.krbSb;
+    if (!sb || typeof db === 'undefined') return;
+    const { data: ses } = await sb.auth.getSession();
+    if (!ses || !ses.session) return;
+
+    const cms = db.cms || {};
+    const d = db.discounts || {};
+    const strip = String(cms.promoStrip || '').trim();
+    const parts = strip.split('·').map(s => s.trim()).filter(Boolean);
+
+    const rows = [
+      { key: 'custom_combo_discount', value: { percent: Number(d.customCombo || 10) } },
+      { key: 'site_discounts', value: {
+          storewide: Number(d.storewide || 0),
+          festiveEnabled: !!d.festiveEnabled,
+          festiveName: d.festiveName || 'Festive Edit',
+          festivePercent: Number(d.festivePercent || 0)
+        }
+      },
+      { key: 'header_slogans', value: {
+          left: parts[0] || strip || 'ANTI-TARNISH LUXURY',
+          right: parts[parts.length - 1] || 'CODE: KRIBLI20'
+        }
+      }
+    ];
+
+    // Hero slides map (image data/url + title + subtitle + cta)
+    if (Array.isArray(cms.heroBanners) && cms.heroBanners.length) {
+      const heroSlides = cms.heroBanners.map((b, i) => ({
+        tag: `CAMPAIGN ${i + 1} • KRIBLI`,
+        title: b.slogan || 'CRAFTED TO SHINE',
+        subtitle: b.sub || 'Anti-tarnish everyday luxury by KRIBLI',
+        cta: b.cta || 'SHOP NOW',
+        poster: b.image || '',
+        image_url: b.image || ''
+      }));
+      rows.push({ key: 'hero_slides', value: heroSlides });
+    }
+
+    // Category posters map
+    if (Array.isArray(cms.categoryPosters) && cms.categoryPosters.length) {
+      const catThumbs = {};
+      cms.categoryPosters.forEach(p => {
+        if (p.category && p.image) catThumbs[p.category] = p.image;
+      });
+      if (Object.keys(catThumbs).length) {
+        rows.push({ key: 'cat_thumbs', value: catThumbs });
+      }
+    }
+
+    const { error } = await sb.from('site_settings').upsert(rows, { onConflict: 'key' });
+    if (error) {
+      note('CMS publish failed: ' + error.message);
+      console.error('CMS publish error:', error);
+    } else {
+      note('Banners & Slogans Live ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+    }
+  }
+
+  // Har Save Hero Banner / Save Category Poster / Save Strip click ke baad Supabase mein push
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-hb-save], [data-cp-save], #cmsSavePromoBtn, #discSaveAllBtn');
+    if (btn) setTimeout(publishCmsToSupabase, 600);
+  }, true);
+
+  // 2. Retail Orders status dropdown fix (direct Supabase update + clean local save)
+  document.addEventListener('change', async (e) => {
+    const sel = e.target.closest('select[data-ord-st], select[data-ost]');
+    if (!sel) return;
+    const orderId = sel.dataset.ordSt || sel.dataset.ost;
+    const nextStatus = sel.value;
+    if (!orderId || typeof db === 'undefined' || !Array.isArray(db.orders)) return;
+
+    const ord = db.orders.find(o => o.id === orderId);
+    if (!ord) return;
+    ord.status = nextStatus;
+
+    if (typeof STORAGE_KEY !== 'undefined') {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (_) {}
+    }
+
+    // Supabase leads table update
+    if (window.krbSb && ord.leadId) {
+      const MAP = {
+        pending: 'Pending Payment (WhatsApp)',
+        confirmed: 'Confirmed',
+        packed: 'Packed',
+        shipped: 'Shipped',
+        delivered: 'Delivered',
+        cancelled: 'Cancelled'
+      };
+      const { error } = await window.krbSb.from('leads').update({ status: MAP[nextStatus] || nextStatus }).eq('id', ord.leadId);
+      if (error) note('Status update failed: ' + error.message);
+      else note(`Order ${orderId} → ${nextStatus.toUpperCase()} ✓`);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
