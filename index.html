@@ -4478,5 +4478,130 @@
   };
 })();
 </script>
+  <script>
+/* ===== KRIBLI LIVE SYNC FIX v2: Remove Image Button + Direct Supabase Publish ===== */
+(function () {
+  if (window.__kribliLiveFixV2) return;
+  window.__kribliLiveFixV2 = true;
+
+  const note = (t) => { const c = document.getElementById('krbSyncText'); if (c) c.textContent = t; };
+
+  async function publishCmsNow() {
+    const sb = window.krbSb;
+    if (!sb || typeof db === 'undefined') { note('Supabase ready nahi hai'); return; }
+    const { data: ses } = await sb.auth.getSession();
+    if (!ses || !ses.session) { note('Pehle Admin login karein'); return; }
+
+    note('Publishing to website…');
+    const cms = db.cms || {};
+    const rows = [];
+
+    // 1. Promo strip
+    const strip = String(cms.promoStrip || '').trim();
+    if (strip) {
+      const parts = strip.split('·').map(s => s.trim()).filter(Boolean);
+      rows.push({
+        key: 'header_slogans',
+        value: { left: parts[0] || strip, right: parts[parts.length - 1] || '' }
+      });
+    }
+
+    // 2. Hero slides (compact JSON)
+    if (Array.isArray(cms.heroBanners) && cms.heroBanners.length) {
+      rows.push({
+        key: 'hero_slides',
+        value: cms.heroBanners.map((b, i) => ({
+          tag: `CAMPAIGN ${i + 1} • KRIBLI`,
+          title: b.slogan || 'CRAFTED TO SHINE',
+          subtitle: b.sub || 'Anti-tarnish everyday luxury by KRIBLI',
+          cta: b.cta || 'SHOP NOW',
+          poster: b.image || '',
+          image_url: b.image || ''
+        }))
+      });
+    }
+
+    // 3. Category posters (empty image ko delete/skip karega)
+    if (Array.isArray(cms.categoryPosters)) {
+      const catThumbs = {};
+      cms.categoryPosters.forEach(p => {
+        if (p.category && p.image) catThumbs[p.category] = p.image;
+      });
+      rows.push({ key: 'cat_thumbs', value: catThumbs });
+    }
+
+    const { error } = await sb.from('site_settings').upsert(rows, { onConflict: 'key' });
+    if (error) {
+      note('Publish failed: ' + error.message);
+      alert('Supabase Error: ' + error.message);
+    } else {
+      note('Website Live Updated ✓ ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+    }
+  }
+
+  // Har Category Poster aur Hero Banner card mein "Remove Image" button inject karo
+  function addRemoveButtons() {
+    const ws = document.getElementById('workspace');
+    if (!ws || typeof db === 'undefined' || db.nav !== 'posters') return;
+
+    // Category Poster Remove Buttons
+    ws.querySelectorAll('[data-cp-save]').forEach(saveBtn => {
+      const id = saveBtn.dataset.cpSave;
+      if (saveBtn.parentElement.querySelector(`[data-cp-rm="${id}"]`)) return;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn-danger';
+      rmBtn.dataset.cpRm = id;
+      rmBtn.textContent = 'Remove Image';
+      rmBtn.onclick = () => {
+        const item = (db.cms?.categoryPosters || []).find(x => x.id === id);
+        if (!item) return;
+        item.image = '';
+        if (typeof saveDB === 'function') saveDB();
+        setTimeout(publishCmsNow, 300);
+      };
+      saveBtn.insertAdjacentElement('afterend', rmBtn);
+    });
+
+    // Hero Banner Remove Image Buttons
+    ws.querySelectorAll('[data-hb-save]').forEach(saveBtn => {
+      const id = saveBtn.dataset.hbSave;
+      if (saveBtn.parentElement.querySelector(`[data-hb-rmimg="${id}"]`)) return;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'btn-danger';
+      rmBtn.dataset.hbRmimg = id;
+      rmBtn.textContent = 'Remove Image Only';
+      rmBtn.onclick = () => {
+        const item = (db.cms?.heroBanners || []).find(x => x.id === id);
+        if (!item) return;
+        item.image = '';
+        if (typeof saveDB === 'function') saveDB();
+        setTimeout(publishCmsNow, 300);
+      };
+      saveBtn.insertAdjacentElement('afterend', rmBtn);
+    });
+  }
+
+  // Save click ke baad 1.2 sec baad publish (taaki FileReader image read complete kar le)
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-hb-save], [data-cp-save], #cmsSavePromoBtn')) {
+      setTimeout(publishCmsNow, 1200);
+    }
+  }, true);
+
+  // Render hone ke baad Remove buttons lagao
+  if (typeof window.render === 'function') {
+    const orig = window.render;
+    window.render = function () {
+      const r = orig.apply(this, arguments);
+      setTimeout(addRemoveButtons, 50);
+      return r;
+    };
+  }
+  setTimeout(addRemoveButtons, 300);
+  window.publishCmsNow = publishCmsNow;
+})();
+</script>
 </body>
 </html>
