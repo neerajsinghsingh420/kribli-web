@@ -4671,6 +4671,7 @@
           <button type="button" class="btn-gold" id="expUsersCsv">Export Users CSV</button>
         </div>
         <div class="toolbar">
+          <select id="uWhen"><option value="0">All users</option><option value="1" ${ui.uWhen === '1' ? 'selected' : ''}>Aaj ke new users</option><option value="7" ${ui.uWhen === '7' ? 'selected' : ''}>Last 7 days</option></select>
           <input id="uSearch" value="${ui.uQ || ''}" placeholder="Search name, phone, email, city..." style="flex:1;min-width:200px;" />
           <select id="uStateF">${states.map(s => `<option value="${s}" ${ui.uState === s ? 'selected' : ''}>${s === 'ALL' ? 'All States' : s}</option>`).join('')}</select>
           <select id="uStatusF">
@@ -4683,6 +4684,7 @@
       const paint = () => {
         const q = (ui.uQ || '').trim().toLowerCase();
         const rows = store.retailUsers.filter(u => {
+          if (+ui.uWhen) { const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() - (ui.uWhen - 1)); if (!(new Date(u.joinedAt) >= from)) return false; }
           if (ui.uState !== 'ALL' && u.state !== ui.uState) return false;
           if (ui.uStatus !== 'ALL' && u.status !== ui.uStatus) return false;
           if (q && !`${u.id} ${u.name} ${u.phone} ${u.email} ${u.city} ${u.state}`.toLowerCase().includes(q)) return false;
@@ -6490,7 +6492,7 @@
         const rows = (u.data || []).map(r => {
           const p = (st[r.phone] || {}), parts = String(r.saved_address || p.addr || '').split(',').map(x => x.trim()).filter(Boolean);
           const id = 'USR-' + r.phone, prev = old.get(id) || {};
-          return Object.assign({}, prev, { id, name: String(r.full_name || '').replace(/[<>"'&]/g, ''), phone: r.phone, email: r.email || '', city: parts[parts.length - 2] || parts[0] || '', state: parts[parts.length - 1] || '', ordersCount: p.n || 0, spend: p.s || 0, status: prev.status || 'Active', joined: String(r.created_at || '').slice(0, 10) });
+          return Object.assign({}, prev, { id, name: String(r.full_name || '').replace(/[<>"'&]/g, ''), phone: r.phone, email: r.email || '', city: parts[parts.length - 2] || parts[0] || '', state: parts[parts.length - 1] || '', ordersCount: p.n || 0, spend: p.s || 0, status: prev.status || 'Active', joinedAt: r.created_at, joined: r.created_at ? new Date(r.created_at).toLocaleString('en-IN') : '' });
         });
         if (JSON.stringify(rows) !== JSON.stringify(db.retailUsers)) { db.retailUsers = rows; changed = true; }
       }
