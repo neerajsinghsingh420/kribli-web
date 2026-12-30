@@ -36,15 +36,20 @@ async function week(){const sb=window.krbSb,m=modal('7 Days · 7 Accessories');c
   if(r.skus.length===1||r.skus.some(s=>!find(s)))throw Error(r.day+': 2 sahi SKU daalein (ya dono khali chhodein)');
   const file=$('[type=file]',f).files[0];if(file){const path=`cms/day-${f.dataset.i}-${Date.now()}.jpg`,up=await sb.storage.from('product-images').upload(path,file);if(up.error)throw up.error;r.img=sb.storage.from('product-images').getPublicUrl(path).data.publicUrl}}
   const res=await sb.from('site_settings').upsert({key:'seven_days',value:rows},{onConflict:'key'}).select();if(res.error)throw res.error;if(!res.data.length)throw Error('Permission nahi hai');alert('Website update ho gayi')}catch(e){alert(e.message)}btn.disabled=false}}
-/* ---- users + logins ---- */
-async function users(){const sb=window.krbSb,m=modal('Users aur Login Log');
- const [u,l]=await Promise.all([sb.from('app_users').select('full_name,phone,created_at').order('created_at',{ascending:false}),sb.from('login_log').select('*').order('created_at',{ascending:false}).limit(500)]);
- m.innerHTML='<select><option value="u">New users (signup)</option><option value="l">Login log</option></select><select><option value="0">All / recent</option><option value="1">Today</option><option value="7">Last 7 days</option></select><div style="overflow:auto"></div>';
- const [a,b]=m.querySelectorAll('select'),out=m.lastChild;const draw=()=>{const r=a.value==='u'?u:l;if(r.error)return out.textContent=r.error.message+(a.value==='l'?' — pehle kribli.sql chalayein':'');
-  const from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()-(+b.value-1));const list=r.data.filter(x=>b.value==='0'||new Date(x.created_at)>=from);
-  out.innerHTML=`<p>${list.length} records</p><table style="width:100%"><tr><th>Name</th><th>Mobile</th><th>Date aur time</th></tr>${list.map(x=>`<tr><td>${E(x.full_name||x.name)}</td><td>${E(x.phone)}</td><td>${new Date(x.created_at).toLocaleString('en-IN')}</td></tr>`).join('')}</table>`};a.onchange=b.onchange=draw;draw()}
-document.addEventListener('click',e=>{if(e.target.closest('#viewLoginsBtn,[data-drill="logins"]')){e.stopImmediatePropagation();users()}},true);
-const bar=el('div','<button type="button" class="btn-gold">7 Days</button> <button type="button" class="btn-gold">Users / Logins</button>','position:fixed;left:12px;bottom:12px;z-index:9999');document.body.appendChild(bar);[week,users].forEach((f,i)=>bar.querySelectorAll('button')[i].onclick=f);
+/* ---- overview login data ---- */
+async function logins(){const sb=window.krbSb;if(!sb||!(await sb.auth.getSession()).data.session)return;
+ const [u,l]=await Promise.all([sb.from('app_users').select('full_name,phone,created_at').order('created_at',{ascending:false}),sb.from('login_log').select('phone,created_at').order('created_at',{ascending:false}).limit(1000)]);
+ if(u.error)return;const by={};(l.data||[]).forEach(x=>(by[x.phone]=by[x.phone]||[]).push(x.created_at));
+ const today=new Date().toDateString(),when=t=>new Date(t).toLocaleString('en-IN');
+ const list=u.data.map(x=>{const h=by[x.phone]||[];return{name:String(x.full_name||'').replace(/[<>"'&]/g,''),phone:x.phone,city:'—',type:'Retail',loginCount:h.length||1,isNew:new Date(x.created_at).toDateString()===today,lastLogin:when(h[0]||x.created_at),at:h[0]||x.created_at}}).sort((a,b)=>new Date(b.at)-new Date(a.at));
+ if(JSON.stringify(list)!==JSON.stringify(db.loginUsers)){db.loginUsers=list;window.render()}}
+setTimeout(logins,2000);setInterval(logins,45000);
+document.addEventListener('change',e=>{if(e.target.id==='uWhen'){(db.extUI=db.extUI||{}).uWhen=e.target.value;window.render()}});
+/* ---- 7 Days side menu me ---- */
+function menu(){const n=document.getElementById('sidebar');if(!n||!n.children.length||n.querySelector('#kDays'))return;
+ const b=el('button','7 Days Combos');b.id='kDays';b.type='button';b.className='nav-btn';b.onclick=week;
+ const after=n.querySelector('[data-nav="discounts"]');after?after.after(b):n.appendChild(b)}
+new MutationObserver(menu).observe(document.body,{childList:true,subtree:true});menu();
 /* ---- 15 min idle = logout ---- */
 let t;const idle=()=>{clearTimeout(t);t=setTimeout(()=>window.krbSb?.auth.signOut(),9e5)};['click','keydown','pointermove'].forEach(n=>addEventListener(n,idle));idle();
 })();
