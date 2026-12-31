@@ -5,7 +5,9 @@ const wrap=document.createElement('div');wrap.className='space-y-2';
 wrap.innerHTML='<button type="button" data-m="full" class="w-full gold-btn py-4 rounded-xl text-xs uppercase">Pay Full Online</button><button type="button" data-m="cod" class="w-full py-4 rounded-xl text-xs uppercase border border-[#D4AF5A] text-[#F7E4AC]">Cash on Delivery · 20% advance now</button>';
 old.replaceWith(wrap);
 const lock=v=>wrap.querySelectorAll('button').forEach(b=>b.disabled=v);
-async function call(body){const{data,error}=await db.functions.invoke('pay',{body});if(error||data?.error)throw Error(data?.error||'Payment server se connect nahi hua');return data}
+async function call(body){const{data,error}=await db.functions.invoke('pay',{body});if(error){let m='';try{const j=await error.context.json();m=j.error||j.message||j.msg||''}catch(_){}
+ throw Error((m||error.message)+' (code: '+(error.context?.status||'no response')+')')}
+ if(data?.error)throw Error(data.error);return data}
 const sdk=()=>window.Razorpay?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=ok;s.onerror=()=>no(Error('Razorpay load nahi hua'));document.head.appendChild(s)});
 wrap.onclick=async e=>{const mode=e.target.dataset.m;if(!mode||!cart.length)return;lock(true);
  try{await sdk();const user=JSON.parse(localStorage.getItem('kribli_customer')||'null'),phone=val('custPhone'),name=val('custName'),address=val('custAddress')+', '+val('custCity'),pincode=val('custPincode');
