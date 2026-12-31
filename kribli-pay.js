@@ -1,0 +1,24 @@
+(function(){
+const old=document.getElementById('whatsappOrderBtn');if(!old)return;
+const val=id=>document.getElementById(id).value.replace(/[<>]/g,'').trim();
+const wrap=document.createElement('div');wrap.className='space-y-2';
+wrap.innerHTML='<button type="button" data-m="full" class="w-full gold-btn py-4 rounded-xl text-xs uppercase">Pay Full Online</button><button type="button" data-m="cod" class="w-full py-4 rounded-xl text-xs uppercase border border-[#D4AF5A] text-[#F7E4AC]">Cash on Delivery · 20% advance now</button>';
+old.replaceWith(wrap);
+const lock=v=>wrap.querySelectorAll('button').forEach(b=>b.disabled=v);
+async function call(body){const{data,error}=await db.functions.invoke('pay',{body});if(error||data?.error)throw Error(data?.error||'Payment server se connect nahi hua');return data}
+const sdk=()=>window.Razorpay?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=ok;s.onerror=()=>no(Error('Razorpay load nahi hua'));document.head.appendChild(s)});
+wrap.onclick=async e=>{const mode=e.target.dataset.m;if(!mode||!cart.length)return;lock(true);
+ try{await sdk();const user=JSON.parse(localStorage.getItem('kribli_customer')||'null'),phone=val('custPhone'),name=val('custName'),address=val('custAddress')+', '+val('custCity'),pincode=val('custPincode');
+  const items=cart.map(i=>({...i}));
+  const o=await call({action:'create',mode,items,coupon:appliedCoupon?.code||null,customer:{name,phone,address,pincode,user_phone:user?.phone||phone}});
+  new Razorpay({key:o.key,order_id:o.rzp_order_id,amount:o.pay*100,currency:'INR',name:'KRIBLI',description:(mode==='cod'?'20% advance ':'Order ')+o.order_code,prefill:{name,contact:phone},theme:{color:'#D4AF5A'},
+   modal:{ondismiss:()=>lock(false)},
+   handler:async r=>{let ok=true;try{await call({action:'verify',...r})}catch(_){ok=false}
+    const msg=`*KRIBLI ORDER ${o.order_code}*\n${items.map(i=>`• ${i.name} ${i.sku||''} [${i.size||'Adjustable'}] x${i.qty}`).join('\n')}\nTotal: ₹${o.total}\nPaid: ₹${o.pay}\nBalance (COD): ₹${o.total-o.pay}\nPayment ID: ${r.razorpay_payment_id}\n\n${name}, ${phone}\n${address} - ${pincode}`;
+    const waUrl=`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+    cart=[];appliedCoupon=null;saveCart();closeCheckoutModal();lock(false);
+    showOrderSuccess({orderCode:o.order_code,total:o.total,waUrl,saved:true,opened:false,phone});
+    if(!ok)showAlert('Payment received','Confirmation thodi der mein hogi. Payment ID '+r.razorpay_payment_id+' save kar lein; dobara pay na karein.','⏳')}
+  }).open();
+ }catch(err){lock(false);showAlert('Payment start nahi hua',err.message,'⚠️')}};
+})();
